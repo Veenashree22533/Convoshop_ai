@@ -1,1 +1,7 @@
-
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+pymongo==4.20.3
+pinecone==11.1.0
+google-generativeai==0.8.6
