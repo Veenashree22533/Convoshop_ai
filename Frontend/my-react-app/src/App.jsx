@@ -533,6 +533,198 @@ function ProductRow({ item, onOpen, children }) {
   )
 }
 
+const STORES = {
+  Amazon: 'https://www.amazon.in/s?k=',
+  Flipkart: 'https://www.flipkart.com/search?q=',
+  'Google Shopping': 'https://www.google.com/search?tbm=shop&q=',
+}
+
+function StoreLinks({ p }) {
+  const name = p.title.toLowerCase().includes(p.brand.toLowerCase()) ? p.title : `${p.brand} ${p.title}`
+  return (
+    <div className="panel">
+      <h5>Compare live prices</h5>
+      {Object.entries(STORES).map(([store, url]) => (
+        <a key={store} className="btn btn-soft btn-sm" href={url + encodeURIComponent(name)} target="_blank" rel="noopener noreferrer">
+          {store}
+        </a>
+      ))}
+      <p className="muted small">Opens a store search. Check the model and variant before buying.</p>
+    </div>
+  )
+}
+
+function PriceTable({ p }) {
+  const [state, setState] = useState({ status: 'idle' })
+
+  const load = async () => {
+    setState({ status: 'loading' })
+
+    const modelTitle = p.title.replace(/\b(64|128|256|512|1024|2048)\s?GB\b|\b(1|2)\s?TB\b/gi, '').trim()
+    const name = modelTitle.toLowerCase().includes(p.brand.toLowerCase())
+      ? modelTitle
+      : `${p.brand} ${modelTitle}`
+
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/prices/?q=${encodeURIComponent(name)}`
+      )
+      if (!res.ok) throw new Error()
+
+      const data = await res.json()
+      const offers = [...(data.offers || [])]
+        .sort((a, b) => Number(a.price) - Number(b.price))
+
+      setState({ status: 'done', ...data, offers })
+    } catch {
+      setState({ status: 'error' })
+    }
+  }
+
+  const money = value =>
+    `₹${Number(value).toLocaleString('en-IN')}`
+
+  const offers = state.offers || []
+  const cheapest = offers[0]
+  const highest = offers[offers.length - 1]
+
+  return (
+    <div className="panel">
+      <h5>⚡ Smart Price Optimizer</h5>
+      <p className="muted small">
+        Compare available sellers and find the lowest listed price.
+      </p>
+
+      {state.status !== 'done' && (
+        <button
+          className="btn btn-soft btn-sm"
+          onClick={load}
+          disabled={state.status === 'loading'}
+        >
+          {state.status === 'loading'
+            ? 'Finding best prices...'
+            : 'Find Lowest Price'}
+        </button>
+      )}
+
+      {state.status === 'error' && (
+        <p className="muted small">
+          Unable to retrieve prices. Please try again.
+        </p>
+      )}
+
+      {state.status === 'done' && offers.length === 0 && (
+        <p className="muted small">
+          No matching seller offers found.
+        </p>
+      )}
+
+      {state.status === 'done' && offers.length > 0 && (
+        <>
+          <div style={{
+            padding: '14px',
+            margin: '12px 0',
+            borderRadius: '10px',
+            background: 'rgba(34,197,94,0.10)',
+            border: '1px solid rgba(34,197,94,0.35)'
+          }}>
+            <div className="muted small">Lowest available price</div>
+            <h3 style={{ margin: '6px 0' }}>
+              {money(cheapest.price)}
+            </h3>
+            <strong>{cheapest.store}</strong>
+            <div style={{ marginTop: '10px' }}>
+              <a
+                className="btn btn-primary btn-sm"
+                href={cheapest.link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Buy at lowest price →
+              </a>
+            </div>
+          </div>
+
+          {offers.length > 1 && (
+            <p className="small">
+              <strong>Potential savings: </strong>
+              <span style={{ color: '#16a34a' }}>
+                {money(Number(highest.price) - Number(cheapest.price))}
+              </span>
+              {' '}compared with the highest listed offer.
+            </p>
+          )}
+
+          <h5>Compare sellers</h5>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', textAlign: 'left' }}>
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Price</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {offers.map((o, i) => (
+                  <tr key={o.link}>
+                    <td>
+                      {o.store}
+                      {i === 0 && (
+                        <div>
+                          <span style={{
+                            color: '#16a34a',
+                            fontSize: '11px',
+                            fontWeight: 700
+                          }}>
+                            LOWEST
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <strong>{money(o.price)}</strong>
+                    </td>
+                    <td>
+                      <a
+                        href={o.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        View offer
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="muted small">
+            Checked: {new Date(
+              state.checked_at * 1000
+            ).toLocaleString('en-IN')}
+          </p>
+
+          <button
+            className="btn btn-soft btn-sm"
+            onClick={load}
+          >
+            Refresh prices
+          </button>
+
+          <p className="muted small">
+            Prices are listed offers, not guaranteed final checkout
+            prices. Verify product variant, delivery charges and
+            availability before purchasing.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function ProductCard({ p, wished, onOpen, onWish, onAdd }) {
   return (
     <article
@@ -1043,6 +1235,9 @@ function ProductDetail({ product, onClose, onAddToCart, wished, onToggleWish }) 
               <p>{product.description}</p>
             </div>
           )}
+
+          <PriceTable key={product.id} p={product} />
+          <StoreLinks p={product} />
 
           <button
             className="btn btn-primary btn-block btn-lg"
